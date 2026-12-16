@@ -1,7 +1,8 @@
 import { buy, choices, start, settle, limits } from "./rules.mjs";
 const encoder = new TextEncoder(),
   decoder = new TextDecoder();
-let wasm, c;
+import { research } from "./search.mjs";
+let wasm, c, lab;
 function call(request, init = false) {
   const bytes = encoder.encode(JSON.stringify(request));
   const ptr = wasm.reserve(bytes.length);
@@ -13,11 +14,11 @@ function call(request, init = false) {
   if (out.error) throw Error(out.error);
   return out;
 }
-function simulate(state, trace = false) {
+function simulate(state, trace = false, first_leak = false) {
   const towers = Object.keys(state.build)
     .sort()
     .map((label) => ({ label, spec: state.build[label], ...c.sites[label] }));
-  return call({ wave: state.round - 1, towers, trace });
+  return call({ wave: state.round - 1, towers, trace, first_leak });
 }
 // Prefer improvements in lives saved. Probe upgrades and new sites in turn.
 // Stop as soon as one affordable candidate clears the round.
@@ -94,6 +95,7 @@ self.onmessage = async ({ data }) => {
     let result;
     if (data.init) {
       c = data.init;
+      lab = null;
       wasm = (
         await WebAssembly.instantiate(
           await (await fetch("./engine.wasm")).arrayBuffer(),
@@ -104,6 +106,9 @@ self.onmessage = async ({ data }) => {
         { mode, income, tracks, bloons, towers, waves, blockers },
         true,
       );
+    } else if (data.job) {
+      lab ??= research(c, simulate, (update) => postMessage({ update }));
+      result = lab[data.job](...data.args);
     } else if (data.generate) result = generate(data.generate, data.variant);
     else result = simulate(data.state, true);
     postMessage({ result });

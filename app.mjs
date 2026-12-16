@@ -38,6 +38,8 @@ const kinds = Object.keys(models.bloons)
   .sort()
   .map((k) => models.bloons[k]);
 const colors = {
+  SuperMonkey: "#58baff",
+  MonkeyVillage: "#ffdaa3",
   DartMonkey: "#caa37c",
   BoomerangMonkey: "#f39c67",
   IceMonkey: "#a8e9ff",
@@ -443,6 +445,11 @@ function tick(now) {
 function request(payload) {
   return new Promise((resolve, reject) => {
     worker.onmessage = ({ data }) => {
+      if (data.update) {
+        $("info").textContent =
+          "Checking continuous build · Round " + data.update.round;
+        return;
+      }
       if (data.progress) {
         $("info").textContent =
           "Testing round " +
@@ -505,7 +512,12 @@ async function configure() {
   $("info").textContent = "Loading map…";
   try {
     data = await read("./maps/" + $("map").value + ".json");
-    c = { ...models, ...data, mode: models.modes[difficulty()] };
+    c = {
+      ...models,
+      ...data,
+      key: $("map").value,
+      mode: models.modes[difficulty()],
+    };
     sites = Object.entries(c.sites);
     await makeWorker();
     const saved = localStorage.getItem(key());
@@ -536,7 +548,23 @@ async function generate() {
   $("info").textContent = "Searching affordable placements and upgrades…";
   try {
     const number = (plans.at(-1)?.number || 0) + 1;
-    const p = await request({ generate: difficulty(), variant: number - 1 });
+    let p = await request({ job: "link", args: [difficulty(), []] });
+    if (!p.complete)
+      p = await request({ generate: difficulty(), variant: number - 1 });
+    const duplicate = plans.findIndex(
+      (q) => JSON.stringify(q.steps) === JSON.stringify(p.steps),
+    );
+    if (duplicate >= 0) {
+      lock(false);
+      populate();
+      $("planSelect").selectedIndex = duplicate;
+      $("info").textContent =
+        "This search matched a saved build. Opening it now.";
+      switchMode("sim");
+      switchMode(p.steps.length ? "guide" : "replay");
+      $("cancel").hidden = true;
+      return;
+    }
     p.number = number;
     plans.push(p);
     $("info").textContent = p.complete
@@ -882,7 +910,16 @@ for (const [group, text] of [
   }
   $("map").append(opt);
 }
-$("map").value = "darkcastle";
+const params = new URLSearchParams(location.search);
+$("map").value = maps.some((m) => m.key === params.get("map"))
+  ? params.get("map")
+  : "darkcastle";
+if (Object.hasOwn(limits, params.get("mode")))
+  $("difficulty").value = params.get("mode");
+$("analysis").onclick = () =>
+  (location.href =
+    "./analysis.html?map=" + $("map").value + "&mode=" + difficulty());
 $("map").onchange = $("difficulty").onchange = configure;
 await configure();
+if (params.has("replay") && plan()) switchMode("replay");
 requestAnimationFrame(tick);

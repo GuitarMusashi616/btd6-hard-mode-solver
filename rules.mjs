@@ -20,29 +20,37 @@ export function start(mode, first) {
     build: {},
   };
 }
+export function fits(position, family) {
+  const large = family === "SuperMonkey" || family === "MonkeyVillage";
+  return (
+    !!position.water === (family === "MonkeySub") &&
+    (!large || position.clearance >= 11)
+  );
+}
+export function compatible(c, build, site, id) {
+  const { family, tier } = c.towers[id];
+  const p = c.sites[site];
+  if (!fits(p, family)) return false;
+  const large = (f) => f === "SuperMonkey" || f === "MonkeyVillage";
+  const path = tier.indexOf("5");
+  return Object.entries(build).every(([k, other]) => {
+    if (k === site) return true;
+    const t = c.towers[other];
+    if (path >= 0 && t.family === family && t.tier[path] === "5") return false;
+    if (!large(t.family) || !large(family)) return true;
+    const q = c.sites[k];
+    return Math.hypot(p.x - q.x, p.z - q.z) >= 22;
+  });
+}
 export function choices(c, state, site) {
   const from = state.build[site];
   const links = from
     ? c.towers[from].links
     : Object.keys(c.towers)
-        .filter(
-          (id) =>
-            !id.includes("-") && !!c.sites[site].water === (id === "MonkeySub"),
-        )
+        .filter((id) => !id.includes("-") && fits(c.sites[site], id))
         .map((id) => [id, name(id), c.towers[id].cost]);
   return links
-    .filter(([id]) => {
-      const path = c.towers[id].tier.indexOf("5");
-      return (
-        path < 0 ||
-        !Object.values(state.build).some(
-          (k) =>
-            c.towers[k].family === c.towers[id].family &&
-            c.towers[k].tier[path] === "5" &&
-            k !== from,
-        )
-      );
-    })
+    .filter(([id]) => compatible(c, state.build, site, id))
     .map(([id, title, base]) => ({
       round: state.round,
       site,
