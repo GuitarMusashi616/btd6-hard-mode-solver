@@ -11982,7 +11982,15 @@
                     "multiplier": 0.5,
                     "lifespan": 9.0,
                     "layers": 3,
-                    "glue_level": 1
+                    "glue_level": 1,
+                    "exceptions": [
+                      {
+                        "tag": "Moabs",
+                        "negate": false,
+                        "prevent": false,
+                        "lifespan": 0.0
+                      }
+                    ]
                   }
                 }
               }
@@ -12061,7 +12069,15 @@
                     "multiplier": 0.5,
                     "lifespan": 9.0,
                     "layers": 9999999,
-                    "glue_level": 1
+                    "glue_level": 1,
+                    "exceptions": [
+                      {
+                        "tag": "Moabs",
+                        "negate": false,
+                        "prevent": false,
+                        "lifespan": 0.0
+                      }
+                    ]
                   }
                 }
               }
@@ -12137,7 +12153,15 @@
                     "multiplier": 0.5,
                     "lifespan": 9.0,
                     "layers": 9999999,
-                    "glue_level": 2
+                    "glue_level": 2,
+                    "exceptions": [
+                      {
+                        "tag": "Moabs",
+                        "negate": false,
+                        "prevent": false,
+                        "lifespan": 0.0
+                      }
+                    ]
                   },
                   "dot": {
                     "damage": 1.0,
@@ -12218,7 +12242,15 @@
                     "multiplier": 0.5,
                     "lifespan": 18.0,
                     "layers": 9999999,
-                    "glue_level": 2
+                    "glue_level": 2,
+                    "exceptions": [
+                      {
+                        "tag": "Moabs",
+                        "negate": false,
+                        "prevent": false,
+                        "lifespan": 0.0
+                      }
+                    ]
                   },
                   "dot": {
                     "damage": 1.0,
@@ -12299,7 +12331,15 @@
                     "multiplier": 0.25,
                     "lifespan": 18.0,
                     "layers": 9999999,
-                    "glue_level": 2
+                    "glue_level": 2,
+                    "exceptions": [
+                      {
+                        "tag": "Moabs",
+                        "negate": false,
+                        "prevent": false,
+                        "lifespan": 0.0
+                      }
+                    ]
                   },
                   "dot": {
                     "damage": 1.0,
