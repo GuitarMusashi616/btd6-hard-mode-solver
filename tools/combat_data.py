@@ -430,6 +430,14 @@ def projectile(p, audit, depth=0):
                 "lifespan": b["lifespan"],
                 "layers": b["layers"],
                 "glue_level": b.get("glueLevel", 0),
+                "exceptions": [
+                    {"tag": mod["tag"], "negate": bool(mod.get("makeNotTag")),
+                     "prevent": bool(mod.get("preventMutation")),
+                     "lifespan": mod.get("lifespanOverride", 0)}
+                    for mod in p.get("behaviors") or []
+                    if kind(mod) == "SlowModifierForTagModel"
+                    and mod.get("slowId") == b.get("mutationId")
+                ],
             }
         elif name == "FreezeModel":
             out["freeze"] = {

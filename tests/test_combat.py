@@ -45,6 +45,12 @@ class CombatDataTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 self.assertEqual((bloons[kind]["rbe"], bloons[kind]["total_cash"]), (rbe, cash))
 
+    def test_weak_stun_excludes_moabs(self):
+        attack = self.data["towers"]["BombShooter-402"]["attacks"][0]
+        shot = attack["weapons"][0]["projectile"]
+        slow = shot["on_contact"][0]["projectile"]["slow"]
+        self.assertTrue(any(e["tag"] == "Moabs" and e["prevent"] for e in slow["exceptions"]))
+
     def test_names_match_helper(self):
         for kind in ("RainbowRegrowCamo", "ZebraRegrow", "MoabFortified", "Ceramic"):
             self.assertEqual(self.data["bloons"][kind]["name"], bloon_label(kind))

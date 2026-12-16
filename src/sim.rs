@@ -177,7 +177,17 @@ pub struct Spawn {
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct SlowException {
+    pub tag: String,
+    pub negate: bool,
+    pub prevent: bool,
+    pub lifespan: f64,
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct SlowSpec {
+    #[serde(default)]
+    pub exceptions: Vec<SlowException>,
     pub multiplier: f64,
     pub lifespan: f64,
     pub layers: i32,
@@ -976,12 +986,27 @@ impl<'w, 'a> Sim<'w, 'a> {
         self.tick_dots();
         self.fire();
         self.move_projectiles();
-        if self.bloons.len() > 4096 {
-            self.bloons.retain(|b| b.alive);
-            // Projectile targets refer to bloon indices, so drop them after compaction.
+        // Keep scans proportional to active bloons on dense rounds. Preserve
+        // target identity and stable ordering across the index change.
+        if self.bloons.len() >= 64 && self.bloons.iter().filter(|b| !b.alive).take(64).count() == 64
+        {
+            let mut next = 0;
+            let indices: Vec<_> = self
+                .bloons
+                .iter()
+                .map(|b| {
+                    if b.alive {
+                        next += 1;
+                        Some(next - 1)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
             for p in &mut self.projs {
-                p.target = None;
+                p.target = p.target.and_then(|i| indices[i]);
             }
+            self.bloons.retain(|b| b.alive);
         }
     }
 
@@ -1030,6 +1055,11 @@ impl<'w, 'a> Sim<'w, 'a> {
                 continue;
             }
             if !self.passes(&attack.filter, b, None, i) {
+                continue;
+            }
+            if (b.pos[0] - x).abs() > range + spec.radius
+                || (b.pos[1] - z).abs() > range + spec.radius
+            {
                 continue;
             }
             let d = (b.pos[0] - x).hypot(b.pos[1] - z);
@@ -1439,7 +1469,10 @@ impl<'w, 'a> Sim<'w, 'a> {
                 0.0
             };
             let (cx, cz) = (x0 + vx * t, z0 + vz * t);
-            if (b.pos[0] - cx).hypot(b.pos[1] - cz) > reach {
+            if (b.pos[0] - cx).abs() > reach
+                || (b.pos[1] - cz).abs() > reach
+                || (b.pos[0] - cx).hypot(b.pos[1] - cz) > reach
+            {
                 continue;
             }
             let key = (self.projs[i].id, self.projs[i].generation);
@@ -1470,11 +1503,20 @@ impl<'w, 'a> Sim<'w, 'a> {
         // Slows and DOT attach before damage so they cascade to children.
         if let Some(s) = &spec.slow
             && !bspec.slow_immune
+            && !s
+                .exceptions
+                .iter()
+                .any(|e| e.prevent && (has_tag(bspec, &e.tag) != e.negate))
         {
+            let duration = s
+                .exceptions
+                .iter()
+                .find(|e| e.lifespan > 0.0 && (has_tag(bspec, &e.tag) != e.negate))
+                .map_or(s.lifespan, |e| e.lifespan);
             let b = &mut self.bloons[j];
             b.slow = Some(Effect {
                 spec: s.multiplier,
-                until: self.time + s.lifespan,
+                until: self.time + duration,
                 layers: s.layers,
             });
             b.glue_level = b.glue_level.max(s.glue_level.max(1));

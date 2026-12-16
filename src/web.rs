@@ -25,6 +25,8 @@ struct Request {
     wave: usize,
     towers: Vec<sim::Placed>,
     trace: bool,
+    #[serde(default)]
+    first_leak: bool,
 }
 
 fn execute(bytes: &[u8], init: bool) -> Result<Value> {
@@ -40,7 +42,11 @@ fn execute(bytes: &[u8], init: bool) -> Result<Value> {
         if req.trace {
             world.trace(req.wave, &req.towers)
         } else {
-            Ok(json!(world.run_round(req.wave, &req.towers, false)?))
+            Ok(json!(world.run_round(
+                req.wave,
+                &req.towers,
+                req.first_leak
+            )?))
         }
     })
 }

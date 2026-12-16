@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Analysis · Castle Lab</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --panel: #131e2b;
+      --sub: #a5b7cb;
+      --mint: #78e2c6;
+      --gold: #ffce81;
+      --line: #2c3b4c;
+    }
+    body {
+      background: #0b1119;
+      color: #eef5ff;
+      font: 14px/1.45 system-ui;
+      margin: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1390px;
+      margin: auto;
+      padding: 20px 28px;
+    }
+    .row,
+    header,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header,
+    nav {
+      justify-content: space-between;
+    }
+    header {
+      margin-bottom: 18px;
+    }
+    small,
+    h2 {
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--mint);
+    }
+    h1 {
+      font-size: 26px;
+      line-height: 1.2;
+      margin: 2px 0;
+      letter-spacing: -0.9px;
+    }
+    h2 {
+      margin: 0 0 6px;
+    }
+    h3 {
+      font-size: 17px;
+      margin: 0;
+    }
+    button,
+    select,
+    a {
+      border: 1px solid #3a4d62;
+      border-radius: 8px;
+      background: #1e2d40;
+      color: inherit;
+      text-decoration: none;
+      cursor: pointer;
+      font: inherit;
+      padding: 9px 12px;
+      max-width: 100%;
+    }
+    button:hover:enabled,
+    a:hover,
+    select:hover {
+      border-color: var(--mint);
+    }
+    button:disabled,
+    select:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+    .primary,
+    .on {
+      background: var(--mint);
+      color: #0b2822;
+      border-color: var(--mint);
+      font-weight: 650;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    section,
+    aside,
+    .bar {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .bar {
+      padding: 13px 16px;
+      margin-bottom: 14px;
+    }
+    #status {
+      color: var(--gold);
+      flex: 1;
+      min-width: 190px;
+    }
+    progress {
+      width: 100%;
+      accent-color: var(--mint);
+      height: 6px;
+      display: block;
+      margin-top: 10px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    nav,
+    aside,
+    .pad {
+      padding: 16px;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+      aspect-ratio: 4/3;
+    }
+    p,
+    .muted,
+    summary {
+      color: var(--sub);
+      font-size: 13px;
+      margin: 7px 0;
+    }
+    summary {
+      cursor: pointer;
+    }
+    #leaders {
+      display: flex;
+      gap: 8px;
+      overflow: auto;
+      margin-top: 10px;
+    }
+    #leaders button {
+      min-width: 72px;
+      padding: 6px;
+    }
+    #leaders b,
+    .tile strong {
+      font-size: 19px;
+      display: block;
+    }
+    #leaders button:first-child {
+      border-color: var(--gold);
+    }
+    #summary {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      margin: 14px 0;
+      gap: 8px;
+    }
+    .tile {
+      padding: 10px;
+      background: #0d1621;
+      border-radius: 10px;
+      color: var(--sub);
+      font-size: 12px;
+    }
+    .tile strong {
+      color: #edf5ff;
+    }
+    .scroll {
+      max-height: 390px;
+      overflow: auto;
+      margin-top: 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      white-space: nowrap;
+      text-align: right;
+      font-size: 13px;
+    }
+    td,
+    th {
+      padding: 9px 7px;
+      border-bottom: 1px solid var(--line);
+    }
+    th {
+      position: sticky;
+      top: 0;
+      background: #1c2b3b;
+      color: #b6c9dc;
+      font-weight: 550;
+      z-index: 1;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    tbody tr {
+      cursor: pointer;
+    }
+    tbody tr:hover,
+    tr.selected {
+      background: #21433f;
+    }
+    td button {
+      padding: 0;
+      border: 0;
+      color: var(--mint);
+      background: transparent;
+    }
+    #strip {
+      display: flex;
+      gap: 3px;
+      align-items: end;
+      overflow-x: auto;
+      min-height: 84px;
+      padding: 6px 0;
+    }
+    #strip button {
+      min-width: 12px;
+      flex: 1;
+      padding: 0;
+      background: #4fb9a4;
+      border: 0;
+      border-radius: 3px;
+    }
+    #strip button.miss {
+      background: #fa8b7a;
+    }
+    #strip button.current {
+      background: var(--gold);
+      outline: 1px solid var(--gold);
+    }
+    #strip button:hover {
+      background: white;
+    }
+    #timeline {
+      margin-top: 16px;
+    }
+    #defense {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    #defense button {
+      font-size: 12px;
+      padding: 7px 9px;
+    }
+    #defense button.chosen {
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+    #label {
+      color: var(--gold);
+    }
+    @media (max-width: 950px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      main {
+        padding: 12px;
+      }
+      .scroll {
+        max-height: 330px;
+      }
+      aside {
+        min-width: 0;
+      }
+      .layout section {
+        min-width: 0;
+      }
+      nav,
+      aside,
+      .pad {
+        padding: 12px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <small>Castle Lab / Analysis</small>
+        <h1>Placement & build search</h1>
+      </div>
+      <div class="row">
+        <select id="map" aria-label="Map"></select
+        ><select id="mode" aria-label="Difficulty">
+          <option value="easy">Easy</option>
+          <option value="medium">Medium</option>
+          <option value="hard">Hard</option></select
+        ><a id="home" href="./">← Simulator</a>
+      </div>
+    </header>
+    <div class="bar">
+      <div class="row">
+        <select id="round" aria-label="Round"></select>
+        <button id="solve">Solve round</button
+        ><button id="whole" class="primary">Generate whole plan</button>
+        <button id="cancel" hidden>Stop</button
+        ><span role="status" id="status">Loading models…</span>
+      </div>
+      <progress id="progress" hidden></progress>
+    </div>
+    <div class="layout">
+      <section>
+        <nav>
+          <h3 id="mapTitle">Map</h3>
+          <div class="row">
+            <button id="spots" class="on">Placement</button
+            ><button id="single" disabled>Round best</button
+            ><button id="linked" disabled>Whole plan</button>
+          </div>
+        </nav>
+        <canvas
+          width="1520"
+          height="1140"
+          aria-label="Map with rated sites and selected tower range"
+        ></canvas>
+        <div class="pad">
+          <h2 id="label"></h2>
+          <div id="explain" class="muted"></div>
+          <div id="leaders"></div>
+          <div id="defense"></div>
+        </div>
+      </section>
+      <aside>
+        <h2>Upgrade comparison</h2>
+        <div class="row">
+          <select id="role" aria-label="Attack category"></select
+          ><select id="family" aria-label="Tower family"></select>
+        </div>
+        <div id="summary"></div>
+        <p id="detail"></p>
+        <nav style="padding: 0">
+          <select id="sort" aria-label="Sort upgrades">
+            <option value="value">Power per $1k</option>
+            <option value="power">Power per second</option>
+            <option value="cost">Lowest cost</option>
+            <option value="damage">Round damage per $1k</option>
+            <option value="pops">Round pops per $1k</option>
+          </select>
+          <button id="bench">Test all upgrades</button>
+        </nav>
+        <p id="coverage"></p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Tower · tier</th>
+                <th>Site</th>
+                <th>Cost</th>
+                <th>Power/s</th>
+                <th>Per $1k</th>
+                <th>Damage</th>
+                <th>Pops</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <details>
+          <summary>How to read the scores</summary>
+          <p>
+            Power/s estimates direct damage at full pierce and fire rate with
+            dense targets. It counts projectile emissions and contact effects.
+            It omits travel, resistances, damage over time, buffs and targeting
+            limits. Per $1k uses the selected metric divided by full purchase
+            cost including every prerequisite.
+          </p>
+          <p>
+            Test all upgrades runs each reachable state at its highest ranked
+            site against this round. A village's measured value is the change in
+            a nearby 0-2-3 Dart Monkey's performance. Zero can mean there was no
+            eligible partner or the buff made no difference. Click any row for
+            details.
+          </p>
+        </details>
+      </aside>
+    </div>
+    <section class="pad" id="timeline">
+      <nav style="padding: 0">
+        <div>
+          <h2>Round comparison</h2>
+          <h3 id="result">No rounds tested yet</h3>
+        </div>
+        <button id="save" hidden>Save & open replay →</button>
+      </nav>
+      <div id="strip"></div>
+      <p id="caption">
+        Select a bar to inspect the defense. Independent rounds start empty with
+        a growing budget. The whole plan carries towers forward and uses only
+        cash earned so far.
+      </p>
+    </section>
+    <p id="notes"></p>
+    <p>
+      Results use modeled attacks, fixed sites and estimated routes. Each clear
+      is checked in simulation. Dark Castle also tests a previously researched
+      purchase sequence. Search is bounded and reports the cheapest defense
+      found, with no guarantee of optimality or an in-game win.
+    </p>
+  </main>
+  <script type="module" src="./analysis.mjs"></script>
+</html>

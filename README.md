@@ -25,13 +25,23 @@ The [Dark Castle example](examples/tutorial.json) covers Standard Hard from roun
 4. **Guided build** highlights the next purchase without making it. **Replay** loads checkpoints from a saved build. Pick a round, make changes and continue with your own defense, or click Load plan to restore the saved checkpoint. Switching map, difficulty or run mode starts a new run.
 5. **Density** sums sampled occupancy. **Pop heat** counts actual layer removals between samples. Both scale six-unit cells to the busiest visible cell so far. Combat runs at 60 ticks per second with playback samples every third tick and at the end.
 
-The browser worker calls the same Rust combat engine through WebAssembly. It uses a bounded greedy search over affordable placements and upgrades, testing life loss and pops. Successive searches rotate tower priorities. This search can miss viable defenses. Partial builds include the losing round. The bundled Dark Castle Hard example uses the CLI planner's defense through round 41 with income recalculated without farms.
+### Analyze placements and build a plan
+
+Open [Analysis](https://guitarmusashi616.github.io/btd6-hard-mode-solver/analysis.html) from the simulator. Selecting a tower and tier highlights its ranked sites. The score uses visible route samples, hidden spans and line-of-sight blockers. Straight shots favor aligned segments, radial attacks favor multiple angles, splash attacks favor balanced lane coverage, and villages count nearby sites. Snipers and tracking attacks use exposed track length within reach. Scores compare sites for the selected tower. They are geometric estimates.
+
+The upgrade table enumerates all 516 reachable states across the 13 modeled families and sums every prerequisite at the selected difficulty. Power per second estimates full-pierce damage under dense conditions. **Test all upgrades** measures actual damage and pops for the selected round in the Rust WebAssembly engine. Each state uses its highest ranked compatible site. Village measurements subtract the output of a nearby 0-2-3 Dart Monkey without the village. Incompatible states remain untested. Unmodeled towers, upgrades and activated abilities are excluded.
+
+**Solve round** starts empty and increases spending limits, testing ranked placements and upgrade packages. It compares damage gained per incremental cost, checks alternate sites and tries removals and cheaper tiers after finding a clear. Independent tests can spend more cash than a campaign would have. The cheapest result found is an upper bound on the true minimum.
+
+**Generate whole plan** does a faster independent search for every round. Click a chart bar to see that round's defense. The planner then tests several continuous orders, favoring sites and tiers that recur in late-round solutions. It also considers a previously researched sequence on Dark Castle. The search buys legal upgrades using available cash, tests every wave, and tries to remove purchases by replaying the affected rounds. **Whole plan** shows cumulative spend. **Save & open replay** transfers the result to the simulator, guide and guided mode. A partial plan stops before its first unresolved round.
+
+The simulator's **Generate build** shortcut runs the continuous search without the independent sweep. If that fails it falls back to the original search that permits survivable leaks. The bundled Dark Castle Hard example retains the CLI planner's defense through round 41 with income recalculated without farms.
 
 Only modeled automatic attacks, fixed sites and available upgrade links are included. Dynamic map changes, special routing, heroes, activated abilities, farms, sales and Monkey Knowledge are outside this browser model. Prices scale from the pinned Medium data. Site positions and damage are estimates. The app does not verify in-game outcomes.
 
 ### Rebuild and check the browser app
 
-The static site is in `docs/`. Install the Rust `wasm32-unknown-unknown` target and run `./build-web.sh` after engine changes. Run `node tests/web.mjs` with Node 20+ to check the map catalog, ledger and example replay. To refresh numeric inputs from the matching local inspection, reference and combat caches, run `.venv/bin/python tools/web_data.py` followed by `node tools/web_example.mjs` with a current Dark Castle tutorial report. The original single-map diagnostic server remains available with `python3 tools/live.py` after a release build.
+The static site is in `docs/`. Install the Rust `wasm32-unknown-unknown` target and run `./build-web.sh` after engine changes. Run `node tests/web.mjs` with Node 20+ to check the map catalog, ledger and example replay. To refresh numeric inputs from the matching local inspection, reference and combat caches, run `.venv/bin/python tools/web_data.py` followed by `node tools/web_example.mjs` with a current Dark Castle tutorial report. Run `node tests/analysis.mjs` to verify upgrade costs, round 40 benchmarks, all 78 independent Dark Castle Hard searches and the full linked replay. The original single-map diagnostic server remains available with `python3 tools/live.py` after a release build.
 
 ## Run the demo
 
