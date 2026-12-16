@@ -1,0 +1,3 @@
+#!/bin/sh
+# Optional linker for WSL hosts without system C development files.
+exec "$(dirname "$0")/../.venv/bin/python" -m ziglang cc -target x86_64-linux-gnu.2.28 "$@"

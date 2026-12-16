@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheduled spawn windows</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0 auto; max-width:950px; font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--foreground,#222c39)}
+main {--ink:var(--chart-1,#1e769e);--peak:var(--chart-2,#c96620);--line:var(--border,#d8dee5);padding:8px 0}
+header,.controls,.axis,.legend {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h2 {margin:0;font-size:17px;font-weight:620}
+small,.axis,footer {font-size:12px;opacity:.78}
+button,select {border:1px solid var(--line);color:inherit;background:var(--card,#fff);border-radius:7px;font:inherit;padding:4px 9px;cursor:pointer}
+button:disabled {opacity:.4}
+button:hover,button:focus-visible {border-color:currentColor}
+#overview {display:flex;height:96px;gap:1px;border-bottom:1px solid var(--line);margin-top:12px}
+#overview button {flex:1;min-width:0;padding:0;border:none;border-radius:0;display:flex;align-items:end;background:transparent}
+#overview i {width:100%;background:var(--ink);opacity:.66;border-radius:2px 2px 0 0;min-height:2px}
+#overview button:is(:hover,:focus-visible,[aria-pressed=true]) i {opacity:1;background:var(--peak)}
+#overview button[aria-pressed=true] {background:color-mix(in srgb,var(--peak) 16%,transparent);outline:1px solid var(--peak)}
+.axis {font:11px var(--font-mono,monospace);margin-top:5px}
+.controls {margin:18px 0 12px}
+#summary {font-weight:550;font-size:13px}
+.row {display:grid;grid-template-columns: minmax(125px, 26%) 1fr 118px;align-items:center;gap:10px;font-size:13px;padding:6px 0}
+.row span:first-child {overflow-wrap:anywhere}
+.row span:last-child {text-align:right;font:12px var(--font-mono,monospace)}
+.track {height:18px;position:relative;background:repeating-linear-gradient(90deg,var(--line) 0 1px, transparent 1px 25%);border-right:1px solid var(--line)}
+.track i {position:absolute;top:3px;height:12px;min-width:3px;max-width:100%;background:var(--ink);border-radius:3px}
+.track i.ceramic {background:var(--peak)}
+.legend {justify-content:start;gap:18px;margin:10px 0;font-size:12px}
+.legend span:before {content:"";width:9px;height:9px;display:inline-block;margin-right:6px;border-radius:2px;background:var(--ink)}
+.legend span:first-child:before {background:var(--peak)}
+footer {border-top:1px solid var(--line);padding-top:10px}
+@media(max-width:500px){.row {grid-template-columns:96px 1fr 104px;font-size:12px;gap:5px}.row span:last-child {font-size:10px}}
+</style>
+<main>
+<header><h2>Scheduled spawns per round</h2><small id="build"></small></header>
+<div id="overview" aria-label="Choose a round"></div>
+<div id="ticks" class="axis"></div>
+<div class="controls">
+<div><button id="prev" aria-label="Previous round">←</button>
+<select id="round" aria-label="Round"></select>
+<button id="next" aria-label="Next round">→</button></div>
+<span id="summary" aria-live="polite"></span>
+</div>
+<div class="row axis"><span>Group × count</span><div id="scale" class="axis"></div><span>Start / span (s)</span></div>
+<div id="groups"></div>
+<div class="legend"><span>Ceramic variants</span><span>Other groups</span></div>
+<footer>Bars show scheduled group windows in game seconds. Very short windows are widened for visibility. Counts exclude children produced by pops. This view has no combat results.</footer>
+</main>
+<script>
+const data = /*DATA*/;
+const el = id => document.getElementById(id);
+const waves = data.waves;
+const fmt = n => Number(n.toFixed(3));
+document.title = data.map+' · '+data.mode+' spawn windows';
+el('build').textContent = data.map+' · '+data.mode+' · Build '+data.build;
+for (let i=0;i<=4;i++) {
+  const label = document.createElement('span');
+  label.textContent='R'+waves[Math.round(i*(waves.length-1)/4)].round;
+  el('ticks').append(label);
+}
+const peak = Math.max(...waves.map(w => w.count));
+el('overview').title = 'Peak · '+peak+' scheduled spawns';
+const bars = waves.map((w,i) => {
+  const b = document.createElement('button');
+  b.title = 'Round '+w.round+' · '+w.count+' spawns';
+  b.setAttribute('aria-label', b.title);
+  b.appendChild(document.createElement('i')).style.height = (100*w.count/peak)+'%';
+  b.onclick = () => show(i);
+  el('overview').append(b);
+  el('round').add(new Option('Round '+w.round,i));
+  return b;
+});
+function show(i) {
+  const wave = waves[i];
+  el('round').selectedIndex = i;
+  el('prev').disabled = i === 0;
+  el('next').disabled = i === waves.length-1;
+  bars.forEach((bar,j) => bar.setAttribute('aria-pressed',i===j));
+  const start = Math.min(0, ...wave.groups.map(g => g.start));
+  const end = Math.max(.001, ...wave.groups.map(g => g.start + g.duration));
+  el('summary').textContent = wave.count+' scheduled · '+wave.groups.length+(wave.groups.length===1?' group':' groups');
+  el('scale').replaceChildren();
+  for (const t of [start,(start+end)/2,end]) {
+    const tick = document.createElement('span');
+    tick.textContent = Number(t.toFixed(2))+'s';
+    el('scale').append(tick);
+  }
+  el('groups').replaceChildren();
+  for (const g of wave.groups) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const label = document.createElement('span');
+    label.textContent = ((data.names||{})[g.kind]||g.kind.replace(/([a-z])([A-Z])/g,'$1 $2'))+' × '+g.count;
+    const track = document.createElement('div');
+    track.className = 'track';
+    const block = track.appendChild(document.createElement('i'));
+    if (g.kind.startsWith('Ceramic')) block.className = 'ceramic';
+    block.style.left = 'min(calc(100% - 3px), '+(100*(g.start-start)/(end-start))+'%)';
+    block.style.width = (100*g.duration/(end-start))+'%';
+    const times = document.createElement('span');
+    times.textContent = fmt(g.start)+' / '+fmt(g.duration);
+    row.append(label,track,times);
+    el('groups').append(row);
+  }
+}
+el('round').onchange = () => show(el('round').selectedIndex);
+el('prev').onclick = () => show(el('round').selectedIndex-1);
+el('next').onclick = () => show(el('round').selectedIndex+1);
+show(waves.findIndex(w => w.count===peak));
+</script>
+</html>

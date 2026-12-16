@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build order, map and combat ledger</title>
+<style>
+*{box-sizing:border-box}
+body{font:15px/1.5 system-ui,sans-serif;color:#1c2f3f;max-width:980px;margin:24px auto;padding:0 16px;font-variant-numeric:tabular-nums}
+h1{font-size:23px;line-height:1.3;margin:6px 0}h2{font-size:17px;margin:22px 0 6px}
+small{color:#946319;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+p{margin:6px 0 16px;color:#536674}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+select,button{font:inherit;color:inherit;background:white;border-radius:7px;border:1px solid #ccd7de;padding:6px 10px;cursor:pointer}
+nav button{flex:1 1 174px;text-align:left;padding:10px 12px;font-size:14px}
+nav strong{display:block;font-size:16px}
+button[aria-pressed=true],button:hover{background:#edf8f6;border-color:#06786c;color:#056156}
+button:disabled{opacity:.5}
+.flex{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 8px}
+.flex label{margin-right:auto;font-weight:650}
+input{accent-color:#06786c;flex:1 1 110px;min-width:0}
+#graph{display:block;width:100%;height:170px;overflow:visible}
+#event{padding:12px 14px;background:#f1f5f8;border-radius:8px;margin:14px 0;overflow-wrap:anywhere}
+#details,#fight{font-size:14px;color:#536674}
+.bad{color:#a3271b;font-weight:650}.good{color:#056156;font-weight:650}
+table{font-size:14px;text-align:right;width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{padding:7px;border-bottom:1px solid #dde4e8}
+th{color:#506574;font-weight:550}
+td:nth-child(2),th:nth-child(2){text-align:left;white-space:normal;min-width:180px;overflow-wrap:anywhere}
+tr[aria-current=true]{background:#edf8f6}
+tbody tr:hover{background:#f1f5f8;cursor:pointer}
+.wrap{overflow:auto;max-height:440px}
+.mapbox{display:grid;grid-template-columns:minmax(0,3fr) minmax(200px,1fr);gap:14px;align-items:start}
+#map{display:block;width:100%;height:auto;border:1px solid #ccd7de;border-radius:8px;background:#e7efd9}
+#map text{font-family:system-ui,sans-serif}
+#legend{font-size:13px;color:#536674}#legend div{margin:3px 0}
+#legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+#sites{font-size:13px;margin-top:10px}#sites td,#sites th{padding:3px 5px;text-align:left}
+details{margin:14px 0;font-size:14px;color:#536674}summary{cursor:pointer;font-weight:650;color:#1c2f3f}
+@media(max-width:700px){.mapbox{grid-template-columns:1fr}}
+@media(max-width:490px){body{font-size:14px;margin:12px auto}nav button{flex-basis:100%;padding:6px}nav strong{display:inline;margin-right:8px}.flex{gap:5px}button{padding:5px 8px}}
+</style>
+<main>
+<small id="kicker"></small>
+<h1 id="name"></h1>
+<p id="meta"></p>
+<p id="scope"></p>
+<p id="limit"></p>
+<nav id="plans" aria-label="Select build order"></nav>
+<div class="flex">
+<button id="prev" aria-label="Previous round">←</button><button id="play">Play</button>
+<input aria-label="Seek round" id="seek" type="range" min="0" value="0">
+<button id="next" aria-label="Next round">→</button><strong id="r"></strong>
+</div>
+<div id="event" aria-live="polite"><strong id="action"></strong><div id="details"></div><div id="fight"></div></div>
+<h2>Where to place towers</h2>
+<div class="mapbox">
+<svg id="map" role="img" aria-label="Map with tower positions"></svg>
+<div><div id="legend"></div><table id="sites"></table></div>
+</div>
+<div class="flex"><label for="metric">Round ledger</label>
+<select id="metric"><option value="after">Closing cash</option><option value="after_purchases">Cash after purchases</option><option value="defense_paid">Defense spending</option><option value="farm_income">Farm income</option><option value="net">Cumulative net farm income</option><option value="lives">Lives (simulated)</option></select></div>
+<svg id="graph" role="img" aria-label="Selected metric by round"></svg>
+<div class="wrap"><table><thead><tr><th>Round</th><th>Purchases</th><th>Defense</th><th>Farms</th><th>Income</th><th>Farm yield</th><th>Balance</th><th>Leaked</th><th>Lives</th></tr></thead><tbody id="rows"></tbody></table></div>
+<details id="notes"><summary>How the combat simulation works</summary><ul id="assumptions"></ul></details>
+</main>
+<script>
+const report=/*REPORT*/;
+const $=id=>document.getElementById(id);
+const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+const plans=report.strategies.map(s=>s.replay);
+const fights=report.strategies.map(s=>s.combat);
+const sc=report.scenario, combat=report.combat, map=sc.map;
+const buys=Object.fromEntries(sc.purchases.map(p=>[p.id,p]));
+const dash=t=>t.split('').join('-');
+function screen(x,z){
+  if(!map)return null;
+  const f=map.frame;
+  const c=v=>Math.max(0,Math.min(100,Math.round(v)));
+  return [c((x-f.left)/(f.right-f.left)*100),c((f.top-z)/(f.top-f.bottom)*100)];
+}
+function where(site){
+  const s=sc.sites[site];
+  if(!s)return site;
+  const p=screen(s.x,s.z);
+  return p?p[0]+'% across, '+p[1]+'% down':'X '+s.x+', Z '+s.z;
+}
+$('kicker').textContent=combat?'Cash plan · Combat simulated, not verified in game':'Cash plan · Combat unverified';
+$('name').textContent=sc.name;
+$('meta').textContent=report.mode+' search · '+report.statistics.combinations.toLocaleString('en-US')+' combinations screened · '+money(sc.starting_cash)+' starting cash';
+$('scope').textContent=(report.placement==='static_map_screen'
+  ? 'Map checked against build '+sc.source.build+'. Positions are percentages of the map view, measured from its left and top edges (approximate frame), with scene X/Z in brackets.'
+  : 'Abstract sites only. Map placement unchecked.')+' '+(combat
+  ? 'Each round was simulated at 60 ticks per second from the game’s own tower, bloon, track and round data. Results are a model of the game, not a recording of it.'
+  : 'Defense requirements are supplied inputs. Survival and leaks are unknown.');
+if(combat&&combat.limit){
+  const l=combat.limit, worst=l.attempts.map(a=>a.ladder+' leaks '+a.lives_lost.toLocaleString('en-US')+' lives'+(a.first_leak?' (first: '+a.first_leak+')':'')).join('; ');
+  $('limit').innerHTML='';
+  $('limit').append(Object.assign(document.createElement('strong'),{className:'bad',textContent:'Plan stops before round '+l.round+'. '}),'No build order clears it in simulation: '+worst+'.');
+}
+if(combat){for(const a of combat.assumptions)$('assumptions').appendChild(document.createElement('li')).textContent=a;}
+else $('notes').hidden=true;
+let current=0, index=0, timer;
+plans.forEach((p,i)=>{
+  const b=document.createElement('button');
+  const towers=new Set(p.ledger.flatMap(row=>row.actions.map(id=>report.tower_names[id])));
+  towers.delete('Banana Farm');
+  b.appendChild(document.createElement('strong')).textContent='Plan '+(i+1)+' · '+([...towers].join(' + ')||'Save cash');
+  let line=money(p.defense_spend)+' defense · '+money(p.final_cash)+' left';
+  if(fights[i])line+=' · '+(fights[i].no_leaks?'no leaks':fights[i].survived?Math.round(fights[i].lives)+' lives left':'does not survive');
+  b.append(line);
+  b.onclick=()=>select(i);
+  $('plans').append(b);
+});
+function svg(parent,tag,attrs,text){
+  const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+  if(text!==undefined)node.textContent=text;
+  parent.append(node);
+  return node;
+}
+const COLORS={track:'#d8c39a',water:'#8cc8e6',trees:'#5d8f52',castle:'#8f8f9c',blocked:'#b9b9b9',land:'#e7efd9'};
+function owned(i){
+  const ids=new Set(plans[current].ledger.slice(0,i+1).flatMap(r=>r.actions));
+  const best={};
+  for(const id of ids){
+    const p=buys[id], depth=[...p.tier].reduce((a,b)=>a+ +b,0);
+    if(!best[p.site]||best[p.site].depth<depth)best[p.site]={id,depth};
+  }
+  return Object.entries(best).map(([site,b])=>[site,buys[b.id]]);
+}
+function drawMap(){
+  const m=$('map');
+  m.replaceChildren();
+  if(!map){m.closest('.mapbox').previousElementSibling.hidden=true;m.closest('.mapbox').hidden=true;return}
+  const f=map.frame, W=f.right-f.left, H=f.top-f.bottom;
+  const X=x=>x-f.left, Y=z=>f.top-z;
+  m.setAttribute('viewBox','0 0 '+W+' '+H);
+  for(const a of map.areas){
+    if(a.kind==='land')continue;
+    svg(m,'polygon',{points:a.points.map(p=>X(p[0])+','+Y(p[1])).join(' '),fill:COLORS[a.kind],'fill-opacity':a.kind==='trees'?.75:.9});
+  }
+  for(let k=1;k<10;k++){
+    svg(m,'line',{x1:W*k/10,x2:W*k/10,y1:0,y2:H,stroke:'#1c2f3f','stroke-opacity':.12,'stroke-width':.6});
+    svg(m,'line',{y1:H*k/10,y2:H*k/10,x1:0,x2:W,stroke:'#1c2f3f','stroke-opacity':.12,'stroke-width':.6});
+    svg(m,'text',{x:W*k/10,y:7,'font-size':6,'text-anchor':'middle',fill:'#40525f'},k*10);
+    svg(m,'text',{x:2,y:H*k/10+2,'font-size':6,fill:'#40525f'},k*10);
+  }
+  for(const route of map.routes)for(const piece of route)
+    svg(m,'polyline',{points:piece.points.map(p=>X(p[0])+','+Y(p[1])).join(' '),fill:'none',stroke:piece.hidden?'#6b5b45':'#8a4b14','stroke-width':piece.hidden?1:1.6,'stroke-dasharray':piece.hidden?'3 3':'none','stroke-opacity':.85});
+  const [lx,lz]=map.leak;
+  svg(m,'path',{d:`M${X(lx)-4},${Y(lz)-4}l8,8m0,-8l-8,8`,stroke:'#a3271b','stroke-width':2});
+  svg(m,'text',{x:X(lx),y:Y(lz)-6,'font-size':7,'text-anchor':'middle',fill:'#a3271b','font-weight':700},'Exit');
+  const fresh=new Set(plans[current].ledger[index].actions);
+  const here=owned(index);
+  for(const [site,p] of here){
+    const s=sc.sites[site], st=combat&&combat.tower_status[p.id];
+    if(st&&st.range&&isFinite(st.range)&&st.range<400)
+      svg(m,'circle',{cx:X(s.x),cy:Y(s.z),r:st.range,fill:'#06786c','fill-opacity':.05,stroke:'#06786c','stroke-opacity':.45,'stroke-width':.6,'stroke-dasharray':'2 2'});
+  }
+  for(const [site,p] of here){
+    const s=sc.sites[site], isNew=[...fresh].some(id=>buys[id].site===site);
+    const farm=p.family==='BananaFarm';
+    const r=p.footprint?p.footprint.radius:6;
+    const g=svg(m,'g',{});
+    svg(g,'title',{},report.tower_names[p.id]+' '+dash(p.tier)+' at '+site+' · '+where(site));
+    svg(g,'circle',{cx:X(s.x),cy:Y(s.z),r,fill:farm?'#e5c13a':isNew?'#e07b1a':'#0b5e8e',stroke:'white','stroke-width':1});
+    svg(g,'text',{x:X(s.x),y:Y(s.z)+3,'font-size':8,'text-anchor':'middle',fill:farm?'#3a2f00':'white','font-weight':700},site.length<=2?site:site.slice(0,2));
+  }
+  const L=$('legend');
+  L.replaceChildren();
+  for(const [label,color] of [['Open track','#8a4b14'],['Hidden track (bloons cannot be hit)','#6b5b45'],['Water',COLORS.water],['Trees (block line of sight)',COLORS.trees],['Castle (blocks line of sight)',COLORS.castle],['Tower placed this round','#e07b1a'],['Tower already placed','#0b5e8e'],['Banana Farm','#e5c13a']]){
+    const d=L.appendChild(document.createElement('div'));
+    d.appendChild(document.createElement('i')).style.background=color;
+    d.append(label);
+  }
+  L.appendChild(document.createElement('div')).textContent='Grid lines every 10% of the view. Dashed circles show attack range.';
+  const T=$('sites');
+  T.replaceChildren();
+  const head=T.insertRow();
+  for(const h of ['Site','Tower','Position'])head.appendChild(document.createElement('th')).textContent=h;
+  for(const [site,p] of here.sort()){
+    const row=T.insertRow();
+    row.insertCell().textContent=site;
+    row.insertCell().textContent=report.tower_names[p.id]+' '+dash(p.tier);
+    row.insertCell().textContent=where(site);
+  }
+}
+function series(key){
+  let net=0;
+  return plans[current].ledger.map((row,i)=>{
+    net+=row.farm_income-row.farm_paid;
+    if(key==='lives'){const f=fights[current];return f&&f.rounds[i]?f.rounds[i].lives:0}
+    return key==='net'?net:row[key];
+  });
+}
+function plot(){
+  const graph=$('graph'), width=graph.clientWidth, key=$('metric').value;
+  const values=series(key), fmt=key==='lives'?v=>Math.round(v).toLocaleString('en-US'):money;
+  const lo=Math.min(0,...values),hi=Math.max(1,...values);
+  const x=i=>70+(width-90)*i/Math.max(1,values.length-1), y=v=>12+128*(hi-v)/(hi-lo);
+  graph.replaceChildren();
+  for(let i=0;i<=4;i++){
+    const v=lo+(hi-lo)*i/4;
+    svg(graph,'line',{x1:70,x2:width-20,y1:y(v),y2:y(v),stroke:'#d8e2e8'});
+    svg(graph,'text',{x:60,y:y(v)+4,'text-anchor':'end',fill:'#536674','font-size':12},fmt(v));
+  }
+  svg(graph,'polyline',{points:values.map((v,i)=>x(i)+','+y(v)).join(' '),fill:'none',stroke:'#08786c','stroke-width':2.5});
+  svg(graph,'line',{x1:x(index),x2:x(index),y1:12,y2:140,stroke:'#a65b13','stroke-dasharray':'4 3'});
+  svg(graph,'circle',{cx:x(index),cy:y(values[index]),r:5,fill:'#a65b13'});
+  plans[current].ledger.forEach((row,i)=>{
+    if(i%Math.ceil(values.length/Math.max(2,Math.floor((width-90)/52)))===0)
+      svg(graph,'text',{x:x(i),y:163,'text-anchor':'middle','font-size':12,fill:'#536674'},'R'+row.round);
+  });
+  graph.setAttribute('aria-label',$('metric').selectedOptions[0].text+' · '+fmt(values[index]));
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play'}
+function seek(i){
+  const ledger=plans[current].ledger;
+  index=i;
+  $('seek').value=i;
+  $('prev').disabled=i===0;
+  $('next').disabled=i===ledger.length-1;
+  if($('next').disabled)stop();
+  const row=ledger[i];
+  $('r').textContent='R'+row.round;
+  $('action').textContent=row.instructions.join(' → ')||'Save cash';
+  $('details').textContent=money(row.before)+' opening · '+money(row.after_purchases)+' after purchases · '+money(row.after)+' closing';
+  const f=fights[current]&&fights[current].rounds[i];
+  $('fight').replaceChildren();
+  if(f){
+    const verdict=f.cleared?'Cleared':'Leaked '+f.leaked+' (−'+f.lives_lost.toLocaleString('en-US')+' lives'+(f.first_leak?', first: '+f.first_leak:'')+')';
+    $('fight').append(Object.assign(document.createElement('span'),{className:f.cleared?'good':'bad',textContent:verdict}),
+      ' · '+f.pops.toLocaleString('en-US')+' pops · '+money(f.pop_cash)+' pop cash · '+f.seconds.toFixed(1)+' s · '+Math.round(f.lives)+' lives left');
+  }
+  [...$('rows').children].forEach((tr,j)=>tr.setAttribute('aria-current',i===j));
+  plot();
+  drawMap();
+}
+function select(i){
+  stop();current=i;
+  [...$('plans').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+  const ledger=plans[i].ledger;
+  index=Math.min(index,ledger.length-1);
+  $('seek').max=ledger.length-1;
+  $('rows').replaceChildren();
+  ledger.forEach((row,j)=>{
+    const tr=$('rows').insertRow();
+    tr.insertCell().textContent=row.round;
+    const cell=tr.insertCell();
+    for(const line of row.instructions)cell.appendChild(document.createElement('div')).textContent=line;
+    if(!row.instructions.length)cell.textContent='—';
+    for(const key of ['defense_paid','farm_paid','income','farm_income','after'])tr.insertCell().textContent=money(row[key]);
+    const f=fights[i]&&fights[i].rounds[j];
+    tr.insertCell().textContent=f?f.leaked:'—';
+    tr.insertCell().textContent=f?Math.round(f.lives):'—';
+    tr.onclick=()=>{stop();seek(j)};
+  });
+  seek(index);
+}
+$('seek').oninput=()=>{stop();seek(+$('seek').value)};
+$('prev').onclick=()=>{stop();seek(index-1)};
+$('next').onclick=()=>{stop();seek(index+1)};
+$('play').onclick=()=>{
+  if(timer)return stop();
+  if($('next').disabled)seek(0);
+  if(!$('next').disabled){$('play').textContent='Pause';timer=setInterval(()=>seek(index+1),900)}
+};
+$('metric').onchange=plot;
+window.addEventListener('resize',plot);
+select(0);
+</script></html>

@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dark Castle · Combat lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1119;color:#edf3fa;font:14px system-ui;font-variant-numeric:tabular-nums}
+main{max-width:clamp(970px,calc(133vh - 80px),1220px);margin:auto;padding:22px}header,.row,nav{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:18px}h1{font-size:26px;letter-spacing:-1px;margin:0}
+small,.note{color:#9dafc3;line-height:1.6}small,h2{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;font-weight:700}
+h2{color:#81dfcb;margin:0 0 12px}section,aside{background:#131e2b;border:1px solid #293749;border-radius:16px;overflow:hidden}
+article{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;align-items:start}
+nav,footer,aside{padding:16px}nav{justify-content:space-between}button,select{font:inherit;color:inherit;background:#202e40;border:1px solid #38485e;border-radius:8px;padding:9px 12px;cursor:pointer}
+button:hover:enabled,select:hover{border-color:#82e1cd}button:disabled,select:disabled{opacity:.45;cursor:default}
+#play,.active{color:#0a2823;background:#78e2c6;border-color:#78e2c6;font-weight:700}
+#play{min-width:100px}canvas{width:100%;display:block;cursor:crosshair;touch-action:manipulation}
+input{accent-color:#78e2c6;width:100%;margin:12px 0}#time{margin-left:auto;font:13px monospace}
+#message{margin-top:9px;color:#ffce81;min-height:20px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.metric{background:#0d1621;padding:10px;border-radius:9px;color:#a6b8cd;font-size:12px}
+b{display:block;font-size:21px;color:#f0f5fc;margin-top:3px}hr{border:0;border-top:1px solid #293749;margin:17px 0}
+#tower{max-width:100%;width:100%}#sites{margin:10px 0}summary{cursor:pointer;color:#afc2d6}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:13px}td,th{padding:6px 0}th{color:#95abc3;font-weight:500}td:first-child,th:first-child{text-align:left}
+#legend{padding:9px 16px;background:#101925;font-size:12px;color:#c4d3e5}
+@media(max-width:850px){article{grid-template-columns:1fr}main{padding:10px}aside{grid-row:auto}nav,footer{padding:10px}}
+</style>
+<main>
+<header><div><small>Combat lab &nbsp; / &nbsp; Standard Hard</small><h1>Dark Castle</h1></div>
+<div class="row"><label>Round <select id="wave"></select></label><button id="plan">Load solver build</button><button id="next">Next round →</button></div></header>
+<article><section>
+<nav><strong id="status">Loading map…</strong><div class="row" id="layers"><button class="active">Track</button><button>Density</button><button>Pop heat</button></div></nav>
+<canvas width="1520" height="1140" aria-label="Dark Castle map with selectable lettered tower sites"></canvas>
+<div id="legend"></div>
+<footer><div class="row"><button id="play">▶ Play</button><button id="reset">Rewind</button><button id="step">Step</button>
+<select id="speed" aria-label="Playback speed"><option value=".25">¼×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+<span id="time"></span></div><input id="seek" type="range" min="0" max="0" value="0" aria-label="Playback frame"><div id="message" role="status"></div></footer>
+</section>
+<aside>
+<h2>Place a tower</h2>
+<select id="tower" aria-label="Tower and tier"></select>
+<div id="sites" class="note">Choose a tower, then click a letter to place or replace it.</div>
+<div class="row"><button id="remove">Remove</button><button id="clear">Clear all</button></div>
+<hr><h2>Wave forecast</h2><div class="grid" id="forecast"></div>
+<details><summary id="summary"></summary><div id="groups"></div></details>
+<hr><h2>Defense · this round</h2><div class="grid" id="stats"></div>
+<div id="results"></div>
+<details><summary>How to read the stats</summary>
+<p class="note">RBE counts health across all layers and children before regrowth. Incoming RBE/s divides that total by the spawn window from round start. Peak arrivals count spawns in a rolling second. Defense rates use actual elapsed combat time, including travel. A pop removes a layer. Damage also counts partial hits. Compare the final leaks to judge success.</p></details>
+</aside></article>
+<p class="note">Sandbox · No purchase budget. Select any modeled tier directly. Each round starts with fresh towers and 100 lives. Changing the build resets playback. Simulated results are unverified in game.</p>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id)
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d')
+const data=await fetch('/scenario').then(r=>r.json()), c=data.combat
+const kinds=Object.keys(c.bloons).sort().map(k=>c.bloons[k])
+const sites=Object.entries(data.sites).filter(([k])=>k.length===1)
+const names={EngineerMonkey:'Engineer',BombShooter:'Bomb',GlueGunner:'Glue',NinjaMonkey:'Ninja'}
+const colors={EngineerMonkey:'#ffc672',BombShooter:'#a6b4d0',GlueGunner:'#b8e479',NinjaMonkey:'#f58b9b'}
+const label=id=>names[c.towers[id].family]+' '+c.towers[id].tier.split('').join('-')
+for(const family of Object.keys(names)){
+ const group=document.createElement('optgroup')
+ group.label=family.replace(/([a-z])([A-Z])/g,'$1 $2')
+ for(const [id,t] of Object.entries(c.towers))if(t.family===family)group.append(new Option(label(id),id))
+ $('tower').append(group)
+}
+c.waves.forEach((w,i)=>$('wave').add(new Option(w.round,i)))
+let build={}, selected='', hover='', layer='Track', trace=null, index=0, playing=false, busy=false, elapsed=0
+const wave=()=>c.waves[+$('wave').value]
+const frame=()=>trace?.frames[index-1]
+const metric=(k,v)=>'<div class="metric">'+k+'<b>'+v+'</b></div>'
+function forecast(){
+ const groups=wave().groups, arrivals=[]
+ let rbe=0
+ for(const g of groups){
+  rbe+=g.count*c.bloons[g.kind].rbe
+  for(let i=0;i<g.count;i++)arrivals.push(Math.round(60*(g.start+i*g.duration/Math.max(1,g.count-1))))
+ }
+ arrivals.sort((a,b)=>a-b)
+ let peak=0,j=0
+ arrivals.forEach((t,i)=>{while(t-arrivals[j]>=60)j++;peak=Math.max(peak,i-j+1)})
+ const duration=arrivals.at(-1)/60
+ $('forecast').innerHTML=metric('Scheduled bloons',arrivals.length)+metric('Total RBE',rbe)+metric('Incoming RBE/s',duration?(rbe/duration).toFixed(1):'Burst')+metric('Peak arrivals / 1s',peak)
+ $('summary').textContent=groups.length+' groups · last spawn at '+duration.toFixed(2)+'s'
+ $('groups').innerHTML=groups.map(g=>'<p>'+g.start.toFixed(2)+'s · '+g.count+' × '+c.bloons[g.kind].name+'</p>').join('')
+}
+function path(points){
+ ctx.beginPath()
+ for(const [x,z] of points)ctx.lineTo(x,-z)
+}
+function dot(x,z,r,fill,stroke,width=0.7){
+ ctx.beginPath();ctx.arc(x,-z,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill()
+ if(stroke){ctx.lineWidth=width;ctx.strokeStyle=stroke;ctx.stroke()}
+}
+function text(str,x,z,color,size=5){
+ ctx.fillStyle=color;ctx.font='bold '+size+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(str,x,-z)
+}
+const base=document.createElement('canvas')
+base.width=canvas.width;base.height=canvas.height
+ctx.setTransform(4,0,0,4,760,570)
+ctx.fillStyle='#1d3b3a';ctx.fillRect(-190,-143,380,286)
+for(let x=-190;x<190;x+=10)for(let z=-140;z<143;z+=10)dot(x,z,.45,'#355350')
+for(const a of data.map.areas){
+ path(a.points);ctx.closePath();ctx.fillStyle={trees:'#102c2a',castle:'#444e63',water:'#194c69',track:'#5b5548'}[a.kind];ctx.fill()
+ ctx.strokeStyle='#ffffff18';ctx.lineWidth=.6;ctx.stroke()
+}
+for(const route of data.map.routes)for(const segment of route){
+ path(segment.points);ctx.lineCap='round';ctx.strokeStyle=segment.hidden?'#536762':'#ae946e';ctx.lineWidth=6;ctx.stroke()
+ ctx.setLineDash(segment.hidden?[2,4]:[]);ctx.lineWidth=.8;ctx.strokeStyle='#ffe3ae';ctx.stroke();ctx.setLineDash([])
+}
+const [lx,lz]=data.map.leak
+dot(lx,lz,4,'#ff856f');text('EXIT',lx,lz-10,'#ffac9d')
+text('DARK CASTLE',144,104,'#c4cee2',6)
+base.getContext('2d').drawImage(canvas,0,0)
+const palette={Red:'#ff5557',Blue:'#529aff',Green:'#68da78',Yellow:'#ffe053',Pink:'#ff8acc',Black:'#222',White:'#fff',Lead:'#8995a5',Purple:'#b879fe',Ceramic:'#bf7040',Rainbow:'#f6ce99',Zebra:'#ddd'}
+let heatLayer, heatTrace, sampled=0
+const cells=new Map()
+function draw(){
+ ctx.drawImage(base,-190,-142.5,380,285)
+ const f=frame(), focus=hover||selected
+ if(focus){
+  const {x,z}=data.sites[focus], t=c.towers[build[focus]||$('tower').value]
+  dot(x,z,t.range,'#78e2c61c','#8bedd3',.5)
+ }
+ if(layer!=='Track'&&index){
+  if(heatLayer!==layer||trace!==heatTrace||index<sampled){
+   cells.clear();sampled=0;heatLayer=layer;heatTrace=trace
+  }
+  for(let i=sampled;i<index;i++){
+   for(const [x,z] of trace.frames[i][layer==='Density'?'bloons':'hits']){
+    if(Math.abs(x)>190||Math.abs(z)>142.5)continue
+    const a=Math.round(x/6),b=Math.round(z/6),key=a+','+b
+    if(!cells.has(key))cells.set(key,{x:a*6,z:b*6,n:0})
+    cells.get(key).n++
+   }
+  }
+  sampled=index
+  const peak=Math.max(1,...Array.from(cells.values(),v=>v.n))
+  for(const {x,z,n} of cells.values()){
+   const v=Math.sqrt(n/peak),g=ctx.createRadialGradient(x,-z,0,x,-z,11)
+   g.addColorStop(0,'hsla('+(58-57*v)+',100%,57%,'+(.27+.7*v)+')');g.addColorStop(1,'#ff8d0000')
+   dot(x,z,11,g)
+  }
+ }
+ for(const [k,{x,z}] of sites){
+  const tower=c.towers[build[k]]
+  dot(x,z,6.3,tower?colors[tower.family]:'#10212d',k===focus?'#fff':tower?'#172333':'#83c6ba',k===focus?1.3:.7)
+  text(k,x,z,tower?'#10212d':'#c4ebe3',6)
+ }
+ if(!f)return
+ for(const [x,z,i] of f.bloons){
+  const b=kinds[i],r=b.moab?7:3.4
+  dot(x,z,r,palette[b.base]||'#80cdea',b.camo?'#b7ff5c':'#17202d',b.camo?1.1:.5)
+  dot(x-1,z+1,.75,'#ffffffac')
+ }
+ for(const [x,z] of f.shots)dot(x,z,1,'#f9edbd')
+ for(const [x,z] of f.hits)text('✦',x,z,'#fff',9)
+}
+function render(){
+ const f=frame(),t=f?.t||0,end=trace&&index===trace.frames.length
+ const rows=f?.stats||Object.keys(build).sort().map(label=>({label,damage:0,pops:0}))
+ const damage=rows.reduce((s,r)=>s+r.damage,0)
+ $('stats').innerHTML=metric('Spawned / active',(f?.spawned||0)+' / '+(f?.bloons.length||0))+metric('Leaks / lives lost',(f?.leaks||0)+' / '+(f?.lost||0))+metric('Pops',f?.pops||0)+metric('Pop cash','$'+(f?.cash||0).toFixed(2))+metric('Pops / s',t?(f.pops/t).toFixed(1):'—')+metric('Damage / s',t?(damage/t).toFixed(1):'—')
+ $('results').innerHTML='<table><tr><th>Site · tower</th><th>Pops</th><th>Damage</th></tr>'+rows.map(r=>'<tr><td style="color:'+colors[c.towers[build[r.label]].family]+'">'+r.label+' · '+label(build[r.label])+'</td><td>'+r.pops+'</td><td>'+r.damage.toFixed(1)+'</td></tr>').join('')+'</table>'
+ $('play').textContent=playing?'Ⅱ Pause':end?'↻ Replay':'▶ Play'
+ $('status').textContent='Round '+wave().round+' · '+(busy?'Simulating…':end?(f.leaks?'Leaked':'Cleared'):playing?'Playing':index?'Paused':'Ready')
+ $('seek').max=trace?.frames.length||0
+ $('seek').value=index
+ $('time').textContent=t.toFixed(2)+'s'+(trace?' / '+trace.outcome.seconds.toFixed(2)+'s':'')
+ $('message').textContent=f?.leaks?'First leak · '+trace.outcome.first_leak+' at '+trace.frames.find(f=>f.leaks).t.toFixed(2)+'s  /  '+Math.max(0,c.mode.lives-f.lost)+' lives left':end?'Cleared without leaks':!rows.length?'No towers placed. Play to measure the undefended wave.':''
+ $('sites').textContent=selected?selected+' · '+label(build[selected])+' · Range '+c.towers[build[selected]].range:'Click a letter to place or replace a tower.'
+ for(const id of ['play','wave','next','plan','clear','remove','step','reset','seek','tower'])$(id).disabled=busy
+ $('plan').disabled=busy||!data.plan[wave().round]
+ $('next').disabled=busy||+$('wave').value===c.waves.length-1
+ $('remove').disabled=busy||!selected
+ $('step').disabled=busy||!!end
+ $('seek').disabled=busy||!trace
+ $('legend').textContent=layer==='Track'?'Dashed track = hidden  ·  Lime rim = camo  ·  Hover for range  ·  Spawns enter from off-map':'Yellow → red · '+(layer==='Density'?'Cumulative bloon occupancy':'Cumulative layer pops')+' relative to the busiest cell so far'
+ draw()
+}
+function rewind(){
+ index=elapsed=0;playing=false;render()
+}
+function change(){
+ trace=null;forecast();rewind()
+}
+$('wave').onchange=change
+$('next').onclick=()=>{$('wave').selectedIndex++;change()}
+$('plan').onclick=()=>{selected='';build={...data.plan[wave().round]};change()}
+$('remove').onclick=()=>{delete build[selected];selected='';change()}
+$('clear').onclick=()=>{build={};selected='';change()}
+$('reset').onclick=rewind
+$('tower').onchange=draw
+for(const btn of $('layers').children)btn.onclick=()=>{
+ layer=btn.textContent
+ for(const b of $('layers').children)b.classList.toggle('active',btn===b)
+ render()
+}
+function locate(e){
+ const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*380/r.width-190,z=142.5-(e.clientY-r.top)*285/r.height
+ return sites.find(([,s])=>Math.hypot(x-s.x,z-s.z)<7)?.[0]||''
+}
+canvas.onpointermove=e=>{const k=locate(e);if(k!==hover){hover=k;draw()}}
+canvas.onpointerleave=()=>{hover='';draw()}
+canvas.onclick=e=>{
+ const k=locate(e)
+ if(!k||busy)return
+ selected=k;build[k]=$('tower').value;change()
+}
+let previous=0
+async function start(single){
+ if(playing){playing=false;if(!single)return render()}
+ if(!trace){
+  busy=true;render()
+  try{
+   const res=await fetch('/trace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({wave:+$('wave').value,build})})
+   if(!res.ok)throw Error(await res.text())
+   trace=await res.json()
+  }catch(error){busy=false;render();$('message').textContent=error.message;return}
+  busy=false
+ }
+ if(index===trace.frames.length)rewind()
+ if(single){index++;elapsed=frame().t}
+ else{previous=performance.now();playing=true}
+ render()
+}
+$('play').onclick=()=>start(false)
+$('step').onclick=()=>start(true)
+$('seek').oninput=e=>{playing=false;index=+e.target.value;elapsed=frame()?.t||0;render()}
+function tick(now){
+ if(playing){
+  elapsed+=(now-previous)/1000*+$('speed').value
+  previous=now
+  const before=index
+  while(index<trace.frames.length&&trace.frames[index].t<=elapsed)index++
+  if(index===trace.frames.length)playing=false
+  if(index!==before)render()
+ }
+ requestAnimationFrame(tick)
+}
+change();requestAnimationFrame(tick)
+</script></html>

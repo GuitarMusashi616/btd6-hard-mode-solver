@@ -1,0 +1,29 @@
+{
+  "name": "Synthetic planning fixture | eight deadlines | invented prices and requirements",
+  "starting_cash": 650,
+  "purchases": [
+    {"id":"BoomerangMonkey-west","site":"west","family":"BoomerangMonkey","cost":225,"tier":"000"},
+    {"id":"BoomerangMonkey-100","site":"west","family":"BoomerangMonkey","parent":"BoomerangMonkey-west","cost":200,"tier":"100"},
+    {"id":"BoomerangMonkey-010","site":"west","family":"BoomerangMonkey","parent":"BoomerangMonkey-west","cost":150,"tier":"010"},
+    {"id":"DartMonkey-mid","site":"mid","family":"DartMonkey","cost":175,"tier":"000"},
+    {"id":"WizardMonkey-west","site":"west","family":"WizardMonkey","cost":340,"tier":"000"},
+    {"id":"WizardMonkey-100","site":"west","family":"WizardMonkey","parent":"WizardMonkey-west","cost":280,"tier":"100"},
+    {"id":"NinjaMonkey-east","site":"east","family":"NinjaMonkey","cost":355,"tier":"000"},
+    {"id":"NinjaMonkey-100","site":"east","family":"NinjaMonkey","parent":"NinjaMonkey-east","cost":280,"tier":"100"},
+    {"id":"BombShooter-exit","site":"exit","family":"BombShooter","cost":940,"tier":"000"},
+    {"id":"BananaFarm-north","site":"north","family":"BananaFarm","cost":250,"farm_income":80,"tier":"000"},
+    {"id":"BananaFarm-north-100","site":"north","family":"BananaFarm","parent":"BananaFarm-north","cost":220,"farm_income":58,"tier":"100"},
+    {"id":"BananaFarm-east","site":"east","family":"BananaFarm","cost":300,"farm_income":90,"tier":"000"},
+    {"id":"BananaFarm-south","site":"south","family":"BananaFarm","cost":230,"farm_income":60,"tier":"000"}
+  ],
+  "rounds": [
+    {"round":3,"income":75,"any_of":[["BoomerangMonkey-west"],["WizardMonkey-west"],["NinjaMonkey-east"]]},
+    {"round":4,"income":80,"any_of":[["BoomerangMonkey-west"],["WizardMonkey-west"],["NinjaMonkey-east"]]},
+    {"round":5,"income":80,"any_of":[["BoomerangMonkey-100"],["BoomerangMonkey-010","DartMonkey-mid"],["WizardMonkey-west"],["NinjaMonkey-east"]]},
+    {"round":6,"income":125,"any_of":[["BoomerangMonkey-100","DartMonkey-mid"],["BoomerangMonkey-010","DartMonkey-mid"],["WizardMonkey-100"],["NinjaMonkey-100"]]},
+    {"round":7,"income":100,"any_of":[["BoomerangMonkey-100","DartMonkey-mid"],["BoomerangMonkey-010","DartMonkey-mid"],["WizardMonkey-100"],["NinjaMonkey-100"]]},
+    {"round":8,"income":185,"any_of":[["BoomerangMonkey-100","DartMonkey-mid"],["BoomerangMonkey-010","DartMonkey-mid"],["WizardMonkey-100"],["NinjaMonkey-100"]]},
+    {"round":9,"income":160,"any_of":[["BoomerangMonkey-100","DartMonkey-mid"],["BoomerangMonkey-010","DartMonkey-mid"],["WizardMonkey-100"],["NinjaMonkey-100"]]},
+    {"round":10,"income":200,"any_of":[["BoomerangMonkey-100","DartMonkey-mid","BombShooter-exit"],["WizardMonkey-100","BombShooter-exit"],["NinjaMonkey-100","BombShooter-exit"]]}
+  ]
+}

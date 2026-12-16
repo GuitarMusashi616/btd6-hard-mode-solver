@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline tower and bloon catalog</title>
+<style>
+*{box-sizing:border-box}
+body{margin:26px auto;padding:0 18px;max-width:960px;font:15px/1.5 system-ui,sans-serif;color:#20344a;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0 0 10px}h1{font-size:24px}h2{font-size:19px}h3{font-size:15px}
+small,label{display:block;font-size:13px;font-weight:600;color:#406174}
+select,button{font:inherit;color:#14384a;background:#fff;border:1px solid #b7c7cd;padding:7px;border-radius:6px;max-width:100%;cursor:pointer}
+button{margin:3px 5px 3px 0;color:#076457}button:hover{background:#e5f4f1}
+select{display:block;margin-top:4px}
+section{border-top:1px solid #cedadf;margin:18px 0;padding-top:16px}
+aside{padding:12px 15px;background:#eef5f6;border-radius:8px}
+.flex{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+#numbers{font-weight:650}#checks,#explain,.muted{font-size:13px;color:#47606f}
+.scroll{overflow:auto}table{width:100%;font-size:14px;border-collapse:collapse;text-align:left}
+th,td{border-bottom:1px solid #dde6ec;padding:6px 8px}th{color:#506574;font-weight:600}
+td{white-space:nowrap} .block{margin:14px 0}a{color:#006d65}
+</style>
+<main>
+<small>Offline analysis · No match verification</small>
+<h1 id="title"></h1>
+<aside><div id="numbers"></div><div id="checks"></div></aside>
+<section>
+<h2>Towers and upgrades</h2>
+<div class="flex"><label>Family<select id="family"></select></label><label>Model<select id="tower"></select></label></div>
+<div id="stats"></div>
+<div class="block"><h3>Next upgrades · base prices</h3><div id="edges"></div></div>
+<h3>Direct attacks</h3><div class="scroll" id="attacks"></div>
+<div class="block"><h3>Candidate sites by attack range</h3><div class="scroll" id="positions"></div></div>
+<div id="explain"></div>
+</section>
+<section>
+<h2>Bloons</h2>
+<div class="flex"><label>Model<select id="bloon"></select></label></div>
+<p id="attributes"></p><div id="debut" class="muted"></div>
+</section>
+<footer class="muted">Static numbers from the <a id="ref">Mod Helper reference</a>. Base values exclude difficulty adjustments, temporary effects, buffs and freeplay scaling. A listed behavior does not establish in-game damage, targeting or timing.</footer>
+</main>
+<script>
+const data=/*DATA*/;
+const {ref,audit,sites,first,families,names}=data, bn=data.bloon_names||{};
+const $=id=>document.getElementById(id);
+const fmt=v=>v==null?'—':Number(v.toFixed(3)).toLocaleString('en-US');
+const tables=(id,cols,rows,empty)=>{
+ const parent=$(id);parent.replaceChildren();
+ if(!rows.length){parent.textContent=empty;return}
+ const table=document.createElement('table');
+ const tr=table.createTHead().insertRow();
+ for(const h of cols){tr.appendChild(document.createElement('th')).textContent=h}
+ const body=table.createTBody();
+ for(const cells of rows){const row=body.insertRow();for(const v of cells)row.insertCell().textContent=v}
+ parent.append(table);
+};
+$('title').textContent=audit.map+' · '+audit.profile.name+' · '+audit.install;
+$('numbers').textContent=audit.ordinary_states+' standard tower states · '+audit.installed_bloon_ids+' bloon IDs · '+audit.rounds+' rounds';
+const check=audit.static_checks;
+$('checks').textContent='Reference '+ref.version+' · '+audit.mismatched_rounds.length+' differing schedules · '+
+ (check?.towers ? Object.keys(check.towers.differences).length+' tower and '+Object.keys(check.bloons.differences).length+' bloon records with differing checked fields.' : 'Installed numeric fields unchecked.');
+$('ref').href='https://github.com/Btd6ModHelper/btd6-game-data/tree/'+ref.commit;
+const catalog=new Map();
+for(const family of [...families,'Other models'])catalog.set(family,[]);
+for(const [name,t] of Object.entries(ref.towers)){
+ const family=sites.states[name]?t.family:'Other models';
+ catalog.get(family).push(name);
+}
+for(const key of catalog.keys())$('family').add(new Option(names[key]||key,key));
+function family(name){
+ const key=sites.states[name]?ref.towers[name].family:'Other models';
+ $('family').value=key;
+ $('tower').replaceChildren();
+ for(const id of catalog.get(key)){
+   const label=names[key]?names[key]+' '+ref.towers[id].tier.split('').join('-'):id;
+   $('tower').add(new Option(label,id));
+ }
+ $('tower').value=name;
+ tower();
+}
+function tower(){
+ const id=$('tower').value, t=ref.towers[id], s=sites.states[id];
+ $('stats').textContent='Base cost $'+fmt(t.cost)+' · Radius '+fmt(t.radius)+' · Tower range '+fmt(t.range)+
+   (t.global_range?' · Global range':'')+(t.ignores_blockers?' · Ignores blockers':'');
+ const links=$('edges');links.replaceChildren();
+ for(const [next,name] of t.upgrades){
+   const b=document.createElement('button');
+   b.textContent=name+' · $'+fmt(ref.upgrades[name]);b.disabled=!Object.hasOwn(ref.towers,next);
+   b.onclick=()=>family(next);links.append(b);
+ }
+ if(!links.children.length)links.textContent='No outgoing upgrades in the reference.';
+ tables('attacks',['Motion','Range','Interval (s)','Pierce','Emission','Effects'],
+ t.attacks.map(a=>[a.motion.join(', '),fmt(a.range),fmt(a.interval),fmt(a.pierce),a.emission,a.effects.join(', ')||'—']),
+ 'No direct attack record. Abilities and secondary attacks may use other models.');
+ tables('positions',['Range','X','Z','Terrain','Shortest coverage','Mean coverage'],
+ (s?.candidates||[]).flatMap(a=>a.sites.map(p=>[fmt(a.range),p.x,p.z,p.terrain,p.minimum_length,p.mean_length])),
+ s?.status==='geometric estimate'?'No grid site met the screen.':s?.status||'Outside the standard tier screen.');
+ $('explain').textContent='Estimates use scene X/Z, a '+sites.step+'-unit grid and visible track length. They do not predict shot hits or guarantee legal placement. '+sites.notes.join(' · ');
+}
+$('family').onchange=()=>family(families.includes($("family").value)?$("family").value:catalog.get($("family").value)[0]);
+$('tower').onchange=tower;
+family('DartMonkey');
+for(const id of Object.keys(ref.bloons).sort((a,b)=>(bn[a]||a).localeCompare(bn[b]||b)))$('bloon').add(new Option(bn[id]||id,id));
+$('bloon').onchange=()=>{
+ const id=$('bloon').value,b=ref.bloons[id];
+ const flags=['camo','regrow','fortified','moab','boss','slow_immune'].filter(k=>b[k]).map(k=>k.replace('_',' '));
+ $('attributes').textContent='Base speed '+fmt(b.speed)+' · Health '+fmt(b.health)+(flags.length?' · '+flags.join(', '):'');
+ $('debut').textContent=first[id]?'First scheduled in round '+first[id]+' in this profile.':'Absent from this schedule’s initial groups. Children can appear separately.';
+};
+$('bloon').value='Red';$('bloon').onchange();
+</script>
+</html>
