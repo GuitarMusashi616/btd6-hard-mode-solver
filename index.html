@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Castle Lab · Build planner</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #0b1119;
+      color: #edf3fa;
+      font: 14px system-ui;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: clamp(970px, calc(133vh - 80px), 1220px);
+      margin: auto;
+      padding: 22px;
+    }
+    header,
+    .row,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    header {
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    h1 {
+      font-size: 26px;
+      letter-spacing: -1px;
+      margin: 0;
+    }
+    small,
+    .note {
+      color: #9dafc3;
+      line-height: 1.6;
+    }
+    small,
+    h2 {
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    h2 {
+      color: #81dfcb;
+      margin: 0 0 12px;
+    }
+    section,
+    aside {
+      background: #131e2b;
+      border: 1px solid #293749;
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    article {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 350px;
+      gap: 16px;
+      align-items: start;
+    }
+    nav,
+    footer,
+    aside {
+      padding: 16px;
+    }
+    nav {
+      justify-content: space-between;
+    }
+    button,
+    select {
+      font: inherit;
+      color: inherit;
+      background: #202e40;
+      border: 1px solid #38485e;
+      border-radius: 8px;
+      padding: 9px 12px;
+      cursor: pointer;
+    }
+    button:hover:enabled,
+    select:hover {
+      border-color: #82e1cd;
+    }
+    button:disabled,
+    select:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    #play,
+    .active {
+      color: #0a2823;
+      background: #78e2c6;
+      border-color: #78e2c6;
+      font-weight: 700;
+    }
+    #play {
+      min-width: 100px;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+      cursor: crosshair;
+      touch-action: manipulation;
+    }
+    input {
+      accent-color: #78e2c6;
+      width: 100%;
+      margin: 12px 0;
+    }
+    #time {
+      margin-left: auto;
+      font: 13px monospace;
+    }
+    #message {
+      margin-top: 9px;
+      color: #ffce81;
+      min-height: 20px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .metric {
+      background: #0d1621;
+      padding: 10px;
+      border-radius: 9px;
+      color: #a6b8cd;
+      font-size: 12px;
+    }
+    b {
+      display: block;
+      font-size: 21px;
+      color: #f0f5fc;
+      margin-top: 3px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid #293749;
+      margin: 17px 0;
+    }
+    #tower {
+      max-width: 100%;
+      width: 100%;
+    }
+    #sites {
+      margin: 10px 0;
+    }
+    summary {
+      cursor: pointer;
+      color: #afc2d6;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: right;
+      font-size: 13px;
+    }
+    td,
+    th {
+      padding: 6px 0;
+    }
+    th {
+      color: #95abc3;
+      font-weight: 500;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    #legend {
+      padding: 9px 16px;
+      background: #101925;
+      font-size: 12px;
+      color: #c4d3e5;
+    }
+    @media (max-width: 850px) {
+      article {
+        grid-template-columns: 1fr;
+      }
+      main {
+        padding: 10px;
+      }
+      aside {
+        grid-row: auto;
+      }
+      nav,
+      footer {
+        padding: 10px;
+      }
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+    main {
+      max-width: 1220px;
+      padding: 18px;
+    }
+    body {
+      background: radial-gradient(ellipse at top left, #16293a, #0b1119 60%);
+    }
+    header {
+      margin-bottom: 12px;
+    }
+    header h1 {
+      font-size: 22px;
+    }
+    header small {
+      color: #78e2c6;
+    }
+    .toolbar {
+      padding: 10px 0 16px;
+    }
+    .toolbar select {
+      max-width: 230px;
+    }
+    .primary {
+      background: #78e2c6;
+      color: #0a2823;
+      border-color: #78e2c6;
+      font-weight: bold;
+    }
+    #info {
+      color: #ffce81;
+      margin-bottom: 10px;
+    }
+    #info:empty {
+      display: none;
+    }
+    #account {
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      background: #101925;
+      color: #a3b4ca;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    #account strong {
+      color: #f6d08a;
+      font-size: 16px;
+    }
+    #hint,
+    #instruction {
+      border: 1px solid #c79848;
+      border-radius: 12px;
+      background: #342a20;
+      color: #ffdfa5;
+      padding: 14px;
+      margin-bottom: 12px;
+      line-height: 1.55;
+    }
+    #shop button,
+    #steps button {
+      display: block;
+      text-align: left;
+      width: 100%;
+      margin: 6px 0;
+    }
+    #shop button span {
+      float: right;
+      color: #ffce81;
+    }
+    #shop button.suggest {
+      border: 2px solid #ffce81;
+    }
+    #steps {
+      overflow: auto;
+      max-height: 480px;
+    }
+    #steps button {
+      line-height: 1.55;
+    }
+    #guideNav {
+      justify-content: space-between;
+      padding: 14px;
+    }
+    #guideNav button {
+      flex: 1;
+    }
+    #steps .active {
+      background: #ffce81;
+    }
+    #guidePanel h2 {
+      margin-top: 8px;
+    }
+    #playbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    #planSelect {
+      max-width: 270px;
+    }
+    #map {
+      max-width: 190px;
+    }
+    @media (min-width: 851px) {
+      section {
+        position: sticky;
+        top: 8px;
+      }
+      article {
+        grid-template-columns: minmax(0, 1fr) 360px;
+      }
+      canvas {
+        max-height: 65vh;
+        width: 100%;
+        object-fit: fill;
+        aspect-ratio: 4/3;
+      }
+      section {
+        max-width: calc(86.67vh);
+        width: 100%;
+        justify-self: center;
+      }
+    }
+    @media (max-width: 850px) {
+      main {
+        padding: 10px;
+      }
+      #shop {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+      }
+      #shop button {
+        margin: 0;
+      }
+      header button {
+        padding: 8px;
+      }
+      #planSelect {
+        max-width: 100%;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <small>BTD6 / Strategy planner</small>
+        <h1>Castle Lab</h1>
+      </div>
+      <div class="row" id="modes">
+        <button id="sim">Simulator</button
+        ><button id="guided">Guided build</button
+        ><button id="replay">Replay</button
+        ><button id="guide">Full build guide</button>
+      </div>
+    </header>
+    <div class="row toolbar">
+      <select id="map" aria-label="Map"></select>
+      <select id="difficulty" aria-label="Standard difficulty">
+        <option value="easy">Easy · 1–40</option>
+        <option value="medium">Medium · 1–60</option>
+        <option value="hard" selected>Hard · 3–80</option>
+      </select>
+      <button class="primary" id="generate">Generate build</button
+      ><button id="cancel" hidden>Cancel</button>
+      <select id="planSelect" aria-label="Saved builds"></select>
+      <button id="delete">Delete build</button>
+    </div>
+    <div id="info" role="status">Loading simulation…</div>
+    <div id="playbar">
+      <strong id="heading"></strong>
+      <div class="row">
+        <select id="wave" aria-label="Replay round"></select
+        ><button id="plan">Load plan</button
+        ><button id="restart">Restart run</button
+        ><button id="next">Next round →</button>
+      </div>
+    </div>
+    <article>
+      <section>
+        <div id="account"></div>
+        <nav>
+          <strong id="status">Loading map…</strong>
+          <div class="row" id="layers">
+            <button class="active">Track</button><button>Density</button
+            ><button>Pop heat</button>
+          </div>
+        </nav>
+        <canvas
+          width="1520"
+          height="1140"
+          aria-label="Strategy map with selectable lettered tower sites"
+        ></canvas>
+        <div id="legend"></div>
+        <footer>
+          <div class="row">
+            <button id="play">▶ Play</button><button id="reset">Rewind</button
+            ><button id="step">Step</button>
+            <select id="speed" aria-label="Playback speed">
+              <option value=".25">¼×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+              <option value="8">8×</option>
+            </select>
+            <span id="time"></span>
+          </div>
+          <input
+            id="seek"
+            type="range"
+            min="0"
+            max="0"
+            value="0"
+            aria-label="Playback frame"
+          />
+          <div id="message" role="status"></div>
+        </footer>
+
+        <div class="row" id="guideNav" hidden>
+          <button id="prev">← Previous step</button
+          ><button id="forward">Next step →</button
+          ><button id="back">Back to run</button>
+        </div>
+      </section>
+      <aside>
+        <div id="guidePanel" hidden>
+          <h2 id="stepTitle"></h2>
+          <div id="instruction"></div>
+          <div id="steps"></div>
+        </div>
+        <div id="runPanel">
+          <div id="hint" hidden></div>
+          <h2 id="shopTitle">Choose a site</h2>
+          <div id="sites" class="note"></div>
+          <div id="shop"></div>
+          <button id="undo">Undo purchase</button>
+          <hr />
+          <h2>Wave forecast</h2>
+          <div class="grid" id="forecast"></div>
+          <details>
+            <summary id="summary"></summary>
+            <div id="groups"></div>
+          </details>
+          <hr />
+          <h2>Defense · this round</h2>
+          <div class="grid" id="stats"></div>
+          <div id="results"></div>
+          <details>
+            <summary>How to read the stats</summary>
+            <p class="note">
+              RBE counts health across all layers and children before regrowth.
+              Incoming RBE/s divides that total by the spawn window from round
+              start. Peak arrivals count spawns in a rolling second. Defense
+              rates use actual elapsed combat time, including travel. A pop
+              removes a layer. Damage also counts partial hits. Compare the
+              final leaks to judge success.
+            </p>
+          </details>
+        </div>
+      </aside>
+    </article>
+    <p class="note" id="notes"></p>
+    <p class="note">
+      Independent planning tool · Simulated estimates, unverified in game.
+      Standard rules, no Monkey Knowledge. Static sites and routes, automatic
+      attacks only. Builds are saved in this browser.
+    </p>
+  </main>
+  <script type="module" src="./app.mjs"></script>
+</html>
