@@ -2,6 +2,8 @@
 
 # BTD6 Hard Mode Solver
 
+**[Play Castle Lab on GitHub Pages](https://guitarmusashi616.github.io/btd6-hard-mode-solver/)**
+
 The [hybrid planner](src/search.rs) finds affordable build orders from prices, sites, income and the defenses each round needs. A [combat simulator](src/sim.rs) decides what each round needs by running it. The [inspector](tools/inspect_install.py) reads the local Steam installation without launching or modifying the game. The [project plan](PLAN.md) describes the in-game verification still to come.
 
 **Results are simulated, not verified in game.** The simulator runs the installed round schedule on the installed map routes. Tower and bloon behavior comes from the game's own models, taken from a pinned data export. It answers “Does this defense stop round 28 in the model?” and “Can I afford it by then?” Every report keeps `verified_in_game: false`. Read [Combat simulation](#combat-simulation) for what the model covers and where it can be wrong.
